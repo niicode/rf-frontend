@@ -1,0 +1,43 @@
+substitutions:
+  _SERVICE: rf-frontend
+  _REGION: us-central1
+  # Public API base of the backend, e.g. https://rf-backend-xxxxx-uc.a.run.app
+  _NEXT_PUBLIC_API_BASE: ""
+  _DEPLOY: "true"
+  _TAG: "latest"
+
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - gcr.io/$PROJECT_ID/${_SERVICE}:${_TAG}
+      - --build-arg
+      - NEXT_PUBLIC_API_BASE=${_NEXT_PUBLIC_API_BASE}
+      - .
+
+  - name: gcr.io/cloud-builders/docker
+    args: ["push", "gcr.io/$PROJECT_ID/${_SERVICE}:${_TAG}"]
+
+  - name: gcr.io/cloud-builders/gcloud
+    id: deploy-cloud-run
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        if [[ "${_DEPLOY}" == "true" ]]; then
+          if [[ -z "${_NEXT_PUBLIC_API_BASE}" ]]; then
+            echo "ERROR: _NEXT_PUBLIC_API_BASE is empty. Set it to your backend URL (e.g., https://rf-backend-xxxxx-uc.a.run.app)." >&2
+            exit 1
+          fi
+          gcloud run deploy ${_SERVICE} \
+            --image gcr.io/$PROJECT_ID/${_SERVICE}:${_TAG} \
+            --region ${_REGION} \
+            --platform managed \
+            --allow-unauthenticated
+        else
+          echo "Skipping deploy (_DEPLOY=${_DEPLOY})"
+        fi
+
+images:
+  - gcr.io/$PROJECT_ID/${_SERVICE}:${_TAG}
